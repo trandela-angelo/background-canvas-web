@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canvas Animation</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        #controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            width: 250px;
+            backdrop-filter: blur(5px);
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+        .control-group input[type="color"] {
+            width: 100%;
+            height: 40px;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            background: none;
+        }
+        .value-display {
+            float: right;
+            font-weight: normal;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <div class="control-group">
+            <label>Colore Sfondo</label>
+            <input type="color" id="bgColor" value="#111111">
+        </div>
+        <div class="control-group">
+            <label>Spaziatura <span id="val-spacing" class="value-display">30</span></label>
+            <input type="range" id="spacing" min="15" max="100" value="30">
+        </div>
+        <div class="control-group">
+            <label>Raggio Mouse <span id="val-radius" class="value-display">150</span></label>
+            <input type="range" id="mouseDist" min="50" max="400" value="150">
+        </div>
+        <div class="control-group">
+            <label>Velocità Onda <span id="val-speed" class="value-display">20</span></label>
+            <input type="range" id="waveSpeed" min="0" max="100" value="20">
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        const config = {
+            bgColor: '#111111',
+            spacing: 30,
+            mouseDist: 150,
+            waveSpeed: 0.002,
+            maxRadius: 8,
+            minRadius: 3
+        };
+
+        const inputs = {
+            bgColor: document.getElementById('bgColor'),
+            spacing: document.getElementById('spacing'),
+            mouseDist: document.getElementById('mouseDist'),
+            waveSpeed: document.getElementById('waveSpeed')
+        };
+
+        const displays = {
+            spacing: document.getElementById('val-spacing'),
+            mouseDist: document.getElementById('val-radius'),
+            waveSpeed: document.getElementById('val-speed')
+        };
+
+        let width, height;
+        let mouse = { x: -1000, y: -1000 };
+        const dots = [];
+
+        function init() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            createDots();
+        }
+
+        function createDots() {
+            dots.length = 0;
+            for (let x = config.spacing / 2; x < width; x += config.spacing) {
+                for (let y = config.spacing / 2; y < height; y += config.spacing) {
+                    dots.push({
+                        x, y,
+                        baseX: x, baseY: y,
+                        radius: config.minRadius,
+                        vx: (Math.random() - 0.5) * 0.3,
+                        vy: (Math.random() - 0.5) * 0.3,
+                    });
+                }
+            }
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : { r: 0, g: 0, b: 0 };
+        }
+
+        function animate() {
+            const bg = config.bgColor;
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, width, height);
+
+            const time = Date.now() * config.waveSpeed;
+
+            dots.forEach((dot) => {
+                dot.x += dot.vx;
+                dot.y += dot.vy;
+                dot.vx += (dot.baseX - dot.x) * 0.005;
+                dot.vy += (dot.baseY - dot.y) * 0.005;
+                dot.vx *= 0.95;
+                dot.vy *= 0.95;
+
+                const dx = mouse.x - dot.x;
+                const dy = mouse.y - dot.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist < config.mouseDist) {
+                    const force = ((config.mouseDist - dist) / config.mouseDist) * 0.8;
+                    dot.vx -= dx * 0.005 * force;
+                    dot.vy -= dy * 0.005 * force;
+                }
+
+                let targetRadius = config.minRadius;
+                if (dist < 100) {
+                    targetRadius = config.minRadius + (1 - dist / 100) * (config.maxRadius - config.minRadius);
+                }
+                dot.radius += (targetRadius - dot.radius) * 0.1;
+
+                const waveAmplitude = 10;
+                const waveLength = 200;
+                
+                const waveOffset = Math.sin((dot.baseX + (height - dot.baseY)) / waveLength + time) * waveAmplitude;
+
+                const drawX = dot.x + waveOffset;
+                const drawY = dot.y + waveOffset;
+
+                const r = Math.floor(128 + 127 * Math.sin(time + dot.x * 0.01));
+                const g = Math.floor(128 + 127 * Math.sin(time + dot.y * 0.01));
+                const b = 255;
+
+                ctx.beginPath();
+                ctx.arc(drawX, drawY, dot.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgb(${r},${g},${b})`;
+                ctx.fill();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('resize', () => {
+            init();
+        });
+
+        inputs.bgColor.addEventListener('input', (e) => {
+            config.bgColor = e.target.value;
+        });
+
+        inputs.spacing.addEventListener('input', (e) => {
+            config.spacing = parseInt(e.target.value);
+            displays.spacing.textContent = config.spacing;
+            createDots();
+        });
+
+        inputs.mouseDist.addEventListener('input', (e) => {
+            config.mouseDist = parseInt(e.target.value);
+            displays.mouseDist.textContent = config.mouseDist;
+        });
+
+        inputs.waveSpeed.addEventListener('input', (e) => {
+            config.waveSpeed = parseInt(e.target.value) * 0.0001;
+            displays.waveSpeed.textContent = e.target.value;
+        });
+
+        init();
+        animate();
+    </script>
+</body>
+</html>
